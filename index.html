@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="tl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PRIME DUO PHOTOBOOTH PRO</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800;900&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-storage-compat.js"></script>
+
+    <style>
+        /* -----------------------------------------
+           CSS VARIABLES FOR THEMING & RATIO
+        ------------------------------------------ */
+        :root {
+            --cam-ratio: 3 / 4; 
+            /* DEFAULT THEME */
+            --primary-color: #ffa500; 
+            --primary-glow: rgba(255, 165, 0, 0.4);
+            --stroke-color: #4a3500;
+            --bg-overlay: #13141b; 
+            --bg-image: none; 
+            --text-main: #fdf6e3;
+            --text-accent: #fbb03b;
+            --box-bg: #1c1d24;
+            --card-bg: #2a2b32;
+        }
+
+        body.theme-wedding { --primary-color: #d4af37; --primary-glow: rgba(212, 175, 55, 0.4); --stroke-color: #5c4a11; --bg-overlay: rgba(255, 255, 255, 0.6); --bg-image: url('https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=2070&auto=format&fit=crop'); --text-main: #222; --text-accent: #d4af37; --box-bg: rgba(255,255,255,0.9); --card-bg: rgba(230,230,230,0.8); }
+        body.theme-rock { --primary-color: #ff003c; --primary-glow: rgba(255, 0, 60, 0.4); --stroke-color: #4a0000; --bg-overlay: rgba(15, 5, 5, 0.85); --bg-image: url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?q=80&w=2070&auto=format&fit=crop'); --text-main: #fff; --text-accent: #ff003c; --box-bg: rgba(20,0,0,0.9); --card-bg: #330000; }
+        body.theme-birthday { --primary-color: #ff00ff; --primary-glow: rgba(0, 240, 255, 0.4); --stroke-color: #004a55; --bg-overlay: rgba(15, 0, 30, 0.7); --bg-image: url('https://images.unsplash.com/photo-1555041469-a586c61ea9bc?q=80&w=2070&auto=format&fit=crop'); --text-main: #fff; --text-accent: #ff00ff; --box-bg: rgba(15,0,30,0.9); --card-bg: #2a004d; }
+        body.theme-horror { --primary-color: #ff0000; --primary-glow: rgba(255, 0, 0, 0.5); --stroke-color: #330000; --bg-overlay: rgba(5, 0, 0, 0.8); --bg-image: url('https://images.unsplash.com/photo-1605806616949-1e87b487cb2a?q=80&w=2070&auto=format&fit=crop'); --text-main: #ffcccc; --text-accent: #ff0000; --box-bg: rgba(10,0,0,0.9); --card-bg: #1a0000; }
+
+        /* -----------------------------------------
+           RESET & GLOBALS
+        ------------------------------------------ */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', sans-serif; }
+        body { background: var(--bg-overlay); color: var(--text-main); overflow: hidden; display: flex; align-items: center; justify-content: center; height: 100vh; width: 100vw; transition: all 0.5s ease; }
+
+        /* BACKGROUND EFFECTS */
+        .bg-slider { position: absolute; top: -10%; left: -10%; width: 120%; height: 120%; background-image: linear-gradient(var(--bg-overlay), var(--bg-overlay)), var(--bg-image); background-size: cover; background-position: center; z-index: -3; transition: all 0.5s ease; }
+        .grid-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-image: linear-gradient(rgba(128, 128, 128, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(128, 128, 128, 0.05) 1px, transparent 1px); background-size: 50px 50px; z-index: -2; pointer-events: none; }
+
+        /* -----------------------------------------
+           HEADER / FOOTER
+        ------------------------------------------ */
+        .top-bar { position: absolute; top: 20px; left: 30px; right: 30px; display: flex; justify-content: space-between; align-items: center; z-index: 50; font-size: 1rem; font-weight: 800; letter-spacing: 2px; color: var(--text-main); pointer-events: none; opacity: 0.5; }
+        .footer-brand { position: absolute; bottom: 20px; text-align: right; right: 30px; font-size: 0.7rem; letter-spacing: 5px; color: var(--text-main); font-weight: 800; z-index: 50; text-transform: uppercase; opacity: 0.4; }
+
+        /* -----------------------------------------
+           SCREENS & ANIMATIONS
+        ------------------------------------------ */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.5s ease, transform 0.5s ease; transform: scale(0.98); }
+        .screen.active { opacity: 1; pointer-events: auto; transform: scale(1); z-index: 10; }
+
+        /* INTRO TITLE */
+        .intro-title { font-size: 4.5rem; font-weight: 900; text-transform: uppercase; letter-spacing: 2px; text-align: center; line-height: 1.1; margin-bottom: 3rem; color: var(--text-main); animation: slideDown 1s ease-out; }
+        .intro-title span { display: block; font-size: 2.2rem; font-weight: 800; letter-spacing: 5px; color: var(--text-accent); margin-top: 5px;}
+        @keyframes slideDown { 0% { transform: translateY(-30px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+
+        /* -----------------------------------------
+           PREMIUM SIDE BANNER (BOOKING INFO)
+        ------------------------------------------ */
+        .booking-banner {
+            position: absolute;
+            left: -350px; 
+            top: 0;
+            width: 350px;
+            height: 100vh;
+            background: linear-gradient(135deg, rgba(10,10,15,0.95), rgba(0,0,0,0.98));
+            border-right: 4px solid var(--primary-color);
+            box-shadow: 15px 0 50px rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 40px 30px;
+            z-index: 40;
+            animation: slideInLeft 1s cubic-bezier(0.25, 1, 0.5, 1) forwards 0.5s;
+        }
+        @keyframes slideInLeft { to { left: 0; } }
+        .banner-glow { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle at 0% 50%, var(--primary-glow) 0%, transparent 70%); pointer-events: none; opacity: 0.5; z-index: 1;}
+        .banner-content { position: relative; z-index: 2; text-align: center; }
+        .banner-content h3 { font-size: 2rem; font-weight: 900; color: #fff; text-transform: uppercase; margin-bottom: 10px; text-shadow: 0 0 15px var(--primary-color); }
+        .banner-content p { font-size: 0.95rem; color: #ccc; margin-bottom: 40px; font-weight: 500; }
+        
+        .detail-item { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 12px; margin-bottom: 15px; text-align: left; transition: 0.3s; }
+        .detail-item:hover { background: rgba(255,255,255,0.1); border-color: var(--primary-color); transform: translateX(5px); }
+        .detail-item span { color: var(--primary-color); font-size: 0.8rem; text-transform: uppercase; font-weight: 900; letter-spacing: 1px; }
+        .detail-item div { color: #fff; font-weight: 800; font-size: 1.1rem; margin-top: 5px; word-break: break-word; }
+
+        /* -----------------------------------------
+           PREMIUM BUTTONS 
+        ------------------------------------------ */
+        .btn-pill {
+            background-color: var(--primary-color); color: #000; font-weight: 900; font-size: 1.2rem; padding: 18px 50px; border-radius: 50px; border: 8px solid var(--stroke-color); cursor: pointer; text-transform: uppercase; letter-spacing: 2px; transition: all 0.3s ease; box-shadow: 0 10px 30px var(--primary-glow); display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-align: center;
+        }
+        .btn-pill:hover:not(:disabled) { transform: scale(1.05); border-color: var(--primary-color); background-color: var(--text-main); color: var(--box-bg); }
+        .btn-pill:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(100%); box-shadow: none; }
+        .btn-pill.pulse { animation: pulseAnim 2s infinite; }
+        @keyframes pulseAnim { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
+
+        /* -----------------------------------------
+           SETUP CONTAINER & GALLERY 
+        ------------------------------------------ */
+        .setup-header { text-align: center; margin-bottom: 2rem; }
+        .setup-header h1 { font-size: 3.5rem; font-weight: 900; color: var(--text-accent); text-transform: uppercase; line-height: 1; }
+        .setup-header p { font-size: 1.2rem; color: var(--text-main); opacity: 0.8; margin-top: 5px; }
+
+        .setup-box { background: var(--box-bg); padding: 30px 40px; border-radius: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); max-width: 600px; width: 95%; border: 1px solid rgba(255,255,255,0.05); margin: 0 auto; }
+        .setup-box-title { font-size: 0.8rem; color: #888; letter-spacing: 2px; margin-bottom: 20px; text-transform: uppercase; font-weight: bold; text-align: left; }
+
+        .gallery-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 15px; margin-bottom: 30px; max-height: 40vh; overflow-y: auto; padding-right: 5px; }
+        
+        .gallery-card { height: 120px; width: 100%; border-radius: 12px; background: var(--card-bg); border: 2px solid transparent; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; transition: all 0.2s ease; color: var(--text-main); position: relative; overflow: hidden; box-sizing: border-box; }
+        .gallery-card:hover { transform: scale(1.03); border-color: rgba(255,255,255,0.2); }
+        .gallery-card.selected { border-color: var(--primary-color); box-shadow: 0 0 15px var(--primary-glow); background: var(--box-bg); transform: scale(1.02); }
+        .gallery-card.dashed { background: transparent; border: 2px dashed rgba(128,128,128,0.5); }
+        .gallery-card.dashed:hover { border-color: var(--primary-color); }
+        
+        .frame-preview { width: 100%; height: 100%; background-size: contain; background-position: center; background-repeat: no-repeat; position: absolute; pointer-events: none;}
+        .delete-btn { position: absolute; top: 5px; right: 5px; background: #ff4d4d; color: #fff; width: 25px; height: 25px; border-radius: 50%; border: none; font-weight: bold; cursor: pointer; z-index: 5; transition: 0.2s; }
+        .delete-btn:hover { background: #cc0000; transform: scale(1.1); }
+        input[type="file"] { display: none; }
+
+        /* -----------------------------------------
+           MASTER CAMERA & PREVIEW BOX
+        ------------------------------------------ */
+        .booth-container { display: flex; align-items: center; gap: 40px; width: 100%; max-width: 1200px; padding: 20px; justify-content: center;}
+        
+        .view-box { position: relative; height: 60vh; width: auto; max-width: 100%; aspect-ratio: var(--cam-ratio); background: #000; border: 4px solid var(--primary-color); border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); overflow: hidden; transition: all 0.3s ease; flex-shrink: 0; margin: 0 auto; }
+        
+        video { width: 100%; height: 100%; object-fit: cover; }
+
+        #frameOverlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10;}
+        #frameImage { position: absolute; top: 0%; left: 0%; width: 100%; height: 100%; object-fit: fill; pointer-events: auto; cursor: grab; display: none; }
+        #frameImage:active { cursor: grabbing; }
+
+        .countdown-display { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 12rem; font-weight: 900; color: white; text-shadow: 0 10px 40px rgba(0,0,0,0.9); display: none; z-index: 15; pointer-events: none; }
+        
+        .flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #ffffff; opacity: 0; z-index: 20; pointer-events: none; }
+        .flash.active { animation: flashAnim 0.8s ease-out; }
+        @keyframes flashAnim { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+        .booth-controls { display: flex; flex-direction: column; gap: 15px; width: 320px; background: var(--box-bg); padding: 30px; border-radius: 24px; border: 1px solid rgba(255,255,255,0.05); flex-shrink: 0;}
+        
+        input[type="range"] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%; background: var(--primary-color); cursor: pointer; margin-top: -8px;}
+        input[type="range"]::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #555; border-radius: 5px; }
+
+        #previewImage { width: 100%; height: 100%; object-fit: contain; } 
+
+        .random-compliment { display: none; background: #111; color: #fff; padding: 10px 30px; border-radius: 50px; font-size: 1.5rem; font-weight: 900; border: 2px solid var(--primary-color); white-space: nowrap; animation: popUp 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); box-shadow: 0 10px 20px rgba(0,0,0,0.5); z-index: 20; margin-bottom: 20px; text-transform: uppercase; text-align: center; }
+        @keyframes popUp { 0% { transform: scale(0); opacity: 0;} 100% { transform: scale(1); opacity: 1;} }
+
+        .hype-text { font-size: 6rem; font-weight: 900; color: var(--primary-color); text-transform: uppercase; animation: zoomInHype 1.5s ease-in-out; text-shadow: 0 0 30px var(--primary-glow); text-align: center;}
+        @keyframes zoomInHype { 0% { transform: scale(0); opacity: 0; } 50% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+
+        /* -----------------------------------------
+           NEW MOBILE-FRIENDLY CSS FULLSCREEN
+        ------------------------------------------ */
+        .fs-backdrop {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #000; z-index: 9998; display: none;
+        }
+        .fs-backdrop.active { display: block; }
+
+        #cameraWrapper.css-fullscreen {
+            position: fixed !important;
+            top: 50% !important; 
+            left: 50% !important;
+            transform: translate(-50%, -50%) !important;
+            z-index: 9999 !important;
+            margin: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: calc(100vh * (var(--cam-ratio))) !important;
+            max-height: calc(100vw / (var(--cam-ratio))) !important;
+            border: none !important; 
+            border-radius: 0 !important;
+            background: #000 !important;
+            box-shadow: none !important;
+        }
+
+        .fs-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            gap: 15px;
+            z-index: 10000;
+            width: 100%;
+            justify-content: center;
+            pointer-events: auto;
+        }
+        #cameraWrapper.css-fullscreen .fs-controls {
+            display: flex;
+            position: fixed;
+            bottom: 40px;
+        }
+        
+        .fs-btn {
+            background-color: var(--primary-color);
+            color: #000;
+            font-weight: 900;
+            font-size: 1.2rem;
+            padding: 15px 40px;
+            border-radius: 50px;
+            border: 5px solid var(--stroke-color);
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 10px 30px var(--primary-glow);
+            transition: 0.2s;
+        }
+        .fs-btn:active { transform: scale(0.95); }
+        .fs-btn:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(100%); }
+        
+        .fs-close {
+            background-color: #333;
+            color: #fff;
+            font-weight: 900;
+            font-size: 1rem;
+            padding: 15px 25px;
+            border-radius: 50px;
+            border: 3px solid #555;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: 0.2s;
+        }
+        .fs-close:active { transform: scale(0.95); }
+
+        /* -----------------------------------------
+           ADMIN PANEL (GLASSMORPHISM BOTTOM LEFT)
+        ------------------------------------------ */
+        .admin-trigger { 
+            position: absolute; 
+            bottom: 25px; 
+            left: 25px; 
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem; 
+            cursor: pointer; 
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(8px);
+            border-radius: 50%; 
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            transition: all 0.3s ease;
+            opacity: 0.5;
+        }
+        .admin-trigger:hover { 
+            opacity: 1; 
+            transform: rotate(90deg) scale(1.1); 
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        .admin-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #111; color: #fff; padding: 40px; border-radius: 20px; border: 2px solid var(--primary-color); z-index: 1000; display: none; flex-direction: column; gap: 15px; width: 400px; max-width: 90vw;}
+        .admin-group { display: flex; flex-direction: column; gap: 5px; }
+        .admin-group label { font-size: 0.8rem; color: #aaa; }
+        .admin-group input, .admin-group select { padding: 12px; border-radius: 8px; border: 1px solid #444; background: #222; color: #fff; font-size: 1rem; font-weight: bold; outline: none;}
+        .admin-overlay { fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 999; display: none; }
+
+        /* -----------------------------------------
+           NEW BOOKING INFO (RESULT SCREEN ONLY)
+        ------------------------------------------ */
+        .result-booking {
+            background: var(--box-bg);
+            border: 1px solid rgba(128,128,128,0.2);
+            border-left: 4px solid var(--primary-color);
+            padding: 20px 25px;
+            border-radius: 12px;
+            text-align: center;
+            margin-top: 30px;
+            max-width: 400px;
+            width: 100%;
+        }
+        .result-booking h3 { font-size: 1.2rem; color: var(--primary-color); margin-bottom: 5px; text-transform: uppercase; font-weight: 900;}
+        .result-booking p { font-size: 0.85rem; color: var(--text-main); opacity: 0.9; margin-bottom: 15px; } 
+        
+        .contact-grid { display: flex; flex-direction: column; gap: 8px; }
+        
+        .contact-grid .row { 
+            display: flex; justify-content: space-between; align-items: center; 
+            background: var(--card-bg); 
+            padding: 10px 15px; border-radius: 8px; 
+            border: 1px solid rgba(128,128,128,0.1);
+        }
+        .contact-grid .label { color: var(--primary-color); font-size: 0.75rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;}
+        .contact-grid .val { color: var(--text-main); font-size: 0.85rem; font-weight: 700; word-break: break-all;} 
+
+        .qr-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; align-items: center; justify-content: center; flex-direction: column; z-index: 100; padding: 20px; text-align: center;}
+        .qr-box { background: #fff; padding: 20px; border-radius: 16px; margin-bottom: 20px; border: 5px solid var(--primary-color); display: flex; align-items: center; justify-content: center; min-width: 250px; min-height: 250px;}
+        
+        #canvas { display: none; }
+
+        /* -----------------------------------------
+           MOBILE RESPONSIVENESS
+        ------------------------------------------ */
+        @media (max-width: 900px) {
+            .booking-banner { position: relative; left: 0; width: 100%; height: auto; border-right: none; border-bottom: 4px solid var(--primary-color); padding: 20px; animation: none; margin-bottom: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.5);}
+            .banner-content h3 { font-size: 1.5rem; }
+            .banner-content p { margin-bottom: 15px; }
+            .detail-item { padding: 10px; margin-bottom: 10px; }
+            .intro-title { font-size: 3rem; margin-top: 20px;}
+            .intro-title span { font-size: 1.5rem; }
+            #introScreen { flex-direction: column; justify-content: flex-start; overflow-y: auto;}
+
+            .setup-header h1 { font-size: 2.5rem; }
+            .setup-box { padding: 20px; }
+            .booth-container { flex-direction: column-reverse; gap: 15px; padding: 10px; overflow-y: auto; height: 100%; justify-content: flex-end;}
+            
+            .view-box { 
+                height: auto; 
+                width: 100%; 
+                max-width: calc(55vh * (var(--cam-ratio))); 
+                max-height: 55vh; 
+                margin: 10px auto 0 auto; 
+            } 
+            
+            .booth-controls { width: 100%; max-width: 100%; padding: 15px; flex-shrink: 0; }
+            .btn-pill { padding: 15px 30px; font-size: 1rem; border-width: 4px; }
+            .hype-text { font-size: 3.5rem; }
+            #previewScreen { justify-content: center; padding-top: 10px;}
+            
+            .admin-trigger { width: 40px; height: 40px; font-size: 1rem; bottom: 15px; left: 15px; }
+        }
+
+        @media (max-width: 500px) {
+            .setup-box { width: 100%; padding: 15px; border-radius: 16px;}
+            .gallery-container { grid-template-columns: 1fr 1fr; gap: 10px; }
+            .btn-pill { padding: 12px 20px; font-size: 0.9rem; }
+            .fs-btn { padding: 12px 25px; font-size: 1rem; }
+            .fs-close { padding: 12px 20px; font-size: 0.85rem; }
+            .intro-title { font-size: 2.5rem; }
+            .intro-title span { font-size: 1.2rem; }
+            .contact-grid .row { flex-direction: column; align-items: flex-start; gap: 3px; }
+            .result-booking { padding: 15px; }
+        }
+
+        /* -----------------------------------------
+           PRINTING STYLES (HIDDEN FROM UI) - NO MARGINS/SPACES
+        ------------------------------------------ */
+        @media print {
+            @page { margin: 0 !important; }
+            body { margin: 0 !important; padding: 0 !important; background: #fff; }
+            body * { visibility: hidden; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100vw;
+                height: 100vh;
+                margin: 0;
+                padding: 0;
+                display: block;
+                background: white;
+            }
+            #imageToPrint {
+                width: 100vw;
+                height: 100vh;
+                object-fit: cover; /* Ensures no white spaces, fills the paper perfectly */
+                display: block;
+                margin: 0;
+                padding: 0;
+            }
+        }
+        #printArea { display: none; }
+    </style>
+</head>
+<body class="theme-default">
+
+    <div class="bg-slider"></div>
+    <div class="grid-overlay"></div>
+    <div class="particles" id="particlesContainer"></div>
+
+    <div class="top-bar">
+        <div>LIVE STUDIO PRO</div>
+        <div id="realtimeClock">--:--:--</div>
+    </div>
+    
+    <div class="admin-trigger" onclick="toggleAdmin()" title="Admin Settings">⚙️</div>
+
+    <div class="admin-overlay" id="adminOverlay" onclick="toggleAdmin()"></div>
+    <div class="admin-panel" id="adminPanel">
+        <h2>Admin Settings</h2>
+        
+        <div class="admin-group">
+            <label>Camera Source:</label>
+            <select id="adminCameraSource" onchange="startNewSession()" style="background:#111; color:#fff; border-color: var(--primary-color);">
+                <option value="webcam">Webcam / Capture Card / Mobile</option>
+                <option value="nikon">Nikon (Node.js)</option>
+            </select>
+        </div>
+
+        <div class="admin-group">
+            <label>Event Theme:</label>
+            <select id="adminThemeSelect" onchange="document.body.className = this.value" style="background:#111; color:#fff;">
+                <option value="theme-default">Dark / Premium (Default)</option>
+                <option value="theme-wedding">Wedding / Kasal</option>
+                <option value="theme-rock">Rock / Grunge</option>
+                <option value="theme-birthday">Birthday / Party</option>
+                <option value="theme-fiesta">Fiesta / Celebration</option>
+                <option value="theme-christening">Christening / Binyag</option>
+                <option value="theme-party">Neon Party / Club</option>
+                <option value="theme-horror">Horror Party / Creepy</option>
+            </select>
+        </div>
+        <div class="admin-group">
+            <label>Camera Width (Ratio):</label>
+            <input type="number" id="camWidth" value="3" oninput="updateCameraRatioLive()">
+        </div>
+        <div class="admin-group">
+            <label>Camera Height (Ratio):</label>
+            <input type="number" id="camHeight" value="4" oninput="updateCameraRatioLive()">
+        </div>
+        <button class="btn-pill" style="width: 100%; margin-top: 15px; padding: 15px; border-width: 4px;" onclick="toggleAdmin()">Close Panel</button>
+    </div>
+
+    <div class="footer-brand">
+        Prime Duo Photobooth // SYSTEM V7.5
+    </div>
+
+    <div id="introScreen" class="screen active">
+        
+        <div class="booking-banner">
+            <div class="banner-glow"></div>
+            <div class="banner-content">
+                <div style="font-size: 3rem; margin-bottom: 10px;">📸</div>
+                <h3>RENT OUR BOOTH</h3>
+                <p>Make your next event unforgettable and stylish.</p>
+                
+                <div class="detail-item">
+                    <span>FB</span>
+                    <div>PrimeDuophotobooth</div>
+                </div>
+                <div class="detail-item">
+                    <span>TikTok</span>
+                    <div>@YukiApparelPh</div>
+                </div>
+                <div class="detail-item">
+                    <span>Email</span>
+                    <div style="font-size: 1rem;">inquire@yukiapparel.ph</div>
+                </div>
+                <div class="detail-item">
+                    <span>Contact Person</span>
+                    <div>Ms. Edralene Balase</div>
+                </div>
+                <div class="detail-item">
+                    <span>Phone</span>
+                    <div>[Your Number]</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="z-index: 20; text-align: center;">
+            <h1 class="intro-title">PRIME DUO<span>PHOTOBOOTH PRO</span></h1>
+            <button class="btn-pill pulse" onclick="initCameraAndProceed()">👇 Tap to Start</button>
+        </div>
+    </div>
+
+    <div id="setupScreen" class="screen">
+        <div class="setup-header">
+            <h1>PRIME DUO</h1>
+            <p>Select your frame design</p>
+        </div>
+        
+        <div class="setup-box">
+            <div class="setup-box-title">Select Overlay Frame</div>
+            <div class="gallery-container" id="frameGallery"></div>
+            
+            <div style="display:flex; gap: 15px; width: 100%; flex-wrap: wrap; justify-content: center;">
+                <button class="btn-pill" style="background: transparent; color: var(--text-main); border-color: #555; width: 100%; max-width: 150px; font-size: 0.9rem;" onclick="showScreen('introScreen')">Back</button>
+                <button id="proceedBtn" class="btn-pill" style="display: none; width: 100%; max-width: 250px;" onclick="triggerReadyScreen()">📸 OPEN CAMERA</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="readyScreen" class="screen">
+        <h1 class="hype-text">ARE YOU READY?</h1>
+        <p style="font-size: 1.5rem; font-weight: bold; margin-top: 10px; text-transform: uppercase; text-align: center; padding: 0 20px;">Strike your best pose!</p>
+    </div>
+
+    <div id="boothScreen" class="screen">
+        <div class="booth-container">
+            <div class="booth-controls">
+                <h1 style="font-size: 2.5rem; font-weight: 900; line-height: 1; margin-bottom: 5px; color: var(--text-accent);">STUDIO</h1>
+                <p id="cameraStatus" style="color: var(--primary-color); font-weight: 800; font-size: 0.8rem; text-transform: uppercase;">INITIALIZING...</p>
+                <p style="opacity: 0.8; margin-bottom: 10px; font-size: 0.9rem;">Get ready to smile!</p>
+                
+                <button id="captureBtn" class="btn-pill" style="width: 100%; border-width: 5px;" disabled>📷 CAPTURE</button>
+                
+                <button id="fullscreenBtn" class="btn-pill" style="width: 100%; background: #fff; color: #000; border-color: #ccc; border-width: 5px; margin-top: 10px; font-size: 1rem;" onclick="goFullScreen()">🔲 FULL SCREEN</button>
+
+                <button id="toggleMirrorBtn" class="btn-pill" style="width: 100%; background: transparent; color: var(--text-main); border: 3px solid #555; margin-top: 10px; font-size: 0.9rem; padding: 12px;" onclick="toggleMirror()">🪞 Toggle Mirror</button>
+
+                <button id="flipCamBtn" class="btn-pill" style="width: 100%; background: transparent; color: var(--text-main); border: 3px solid #555; margin-top: 10px; font-size: 0.9rem; padding: 12px; display: none;" onclick="flipCamera()">🔄 Flip Camera</button>
+                
+                <button id="toggleNikonFlashBtn" class="btn-pill" style="width: 100%; background: transparent; color: var(--text-main); border: 3px solid #f39c12; margin-top: 10px; font-size: 0.9rem; padding: 12px; display: none;" onclick="toggleNikonFlash()">⚡ D7500 Flash: ON</button>
+
+                <div id="frameControls" style="display: none; flex-direction: column; gap: 5px; margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <label style="font-size: 0.75rem; color: #aaa; font-weight: bold; text-align: center;">FRAME ZOOM</label>
+                    <input type="range" id="frameSizeSlider" min="10" max="300" value="100">
+                    <button style="background:transparent; border:1px solid #555; color:#fff; padding:8px; border-radius:8px; cursor:pointer; font-weight:bold; margin-top:5px; font-size:0.75rem;" onclick="resetFrame()">🔄 Auto Fit (Reset)</button>
+                    <p style="font-size: 0.65rem; color: var(--primary-color); text-align: center; margin-top: 5px;">Drag frame on the screen to reposition.</p>
+                </div>
+
+                <button style="background:transparent; border:none; color:#ff4d4d; font-weight:bold; cursor:pointer; text-decoration:underline; margin-top:15px; font-size:0.9rem;" onclick="startNewSession()">Back to Home</button>
+            </div>
+
+            <div id="fsBackdrop" class="fs-backdrop"></div>
+
+            <div class="view-box" id="cameraWrapper">
+                <video id="video" autoplay playsinline></video>
+                <img id="dccLive" src="" crossorigin="anonymous" style="display:none; width: 100%; height: 100%; object-fit: cover;">
+                
+                <div id="frameOverlay">
+                    <img id="frameImage" src="" draggable="false">
+                </div>
+                <div id="countdown" class="countdown-display"></div>
+                <div id="flashEffect" class="flash"></div>
+                
+                <div class="fs-controls" id="fsControls">
+                    <button class="fs-close" onclick="exitFullScreen()">✖ Exit Fullscreen</button>
+                    <button class="fs-btn" id="fsCaptureBtn" disabled>📷 CAPTURE</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="previewScreen" class="screen">
+        <h2 style="font-size: 2rem; font-weight: 900; margin-bottom: 5px; text-transform: uppercase;">REVIEW SHOT</h2>
+        
+        <div id="randomCompliment" class="random-compliment"></div> 
+
+        <div class="view-box" id="previewWrapper" style="margin-bottom: 20px;">
+            <img id="previewImage" src="" alt="Captured Photo">
+        </div>
+        
+        <div style="display: flex; gap: 15px; flex-wrap: wrap; justify-content: center;">
+            <button class="btn-pill" style="background: transparent; color: var(--text-main); border-color: #555;" onclick="retakePhoto()">Retake</button>
+            <button class="btn-pill" onclick="showScreen('resultScreen')">Looks Good! ➔</button>
+        </div>
+    </div>
+
+    <div id="resultScreen" class="screen">
+        <h2 style="font-size: 2.5rem; font-weight: 900; margin-bottom: 10px; text-align: center;">CHOOSE EXPORT</h2>
+        <p style="opacity: 0.8; margin-bottom: 20px; font-size: 1rem; text-align: center;">How would you like to save your photo?</p>
+        
+        <div style="display: flex; flex-direction: column; gap: 15px; width: 100%; max-width: 350px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <button class="btn-pill" style="background: #3498db; border-color: #2980b9; color: white; padding: 15px 10px; font-size: 1rem;" onclick="printPhoto('4x6')">🖨️ 4x6</button>
+                <button class="btn-pill" style="background: #3498db; border-color: #2980b9; color: white; padding: 15px 10px; font-size: 1rem;" onclick="printPhoto('5x7')">🖨️ 5x7</button>
+            </div>
+
+            <button class="btn-pill" style="border-width: 5px;" onclick="downloadJPG()">📥 Save as JPG</button>
+            <button class="btn-pill" style="background: #e74c3c; border-color: #c0392b; color: white; border-width: 5px;" onclick="exportPDF()">📄 Export to PDF</button>
+            <button class="btn-pill" style="background: #27ae60; border-color: #1e8449; color: white; border-width: 5px;" onclick="generateQR()">📱 Show QR Code</button>
+            
+            <button class="btn-pill" style="background: var(--text-main); color: var(--box-bg); border-color: var(--stroke-color); margin-top: 10px; border-width: 5px;" onclick="takeAnotherPhoto()">📸 Take Another Photo</button>
+        </div>
+        
+        <div class="result-booking">
+            <h3>Rent Our Booth!</h3>
+            <p>For inquiries, hit us up:</p>
+            <div class="contact-grid">
+                <div class="row">
+                    <span class="label">FB</span>
+                    <span class="val">primeduophotobooth</span>
+                </div>
+                <div class="row">
+                    <span class="label">TikTok</span>
+                    <span class="val">primeduophotoboothh</span>
+                </div>
+                <div class="row">
+                    <span class="label">Email</span>
+                    <span class="val">primeduophotobooth@gmail.com</span>
+                </div>
+            </div>
+        </div>
+
+        <button style="background:transparent; border:none; color:var(--text-main); font-weight:bold; cursor:pointer; text-decoration:underline; font-size:1.1rem; margin-top: 25px; margin-bottom: 40px;" onclick="startNewSession()">🔄 New Session (Restart)</button>
+
+        <div id="printArea">
+            <img id="imageToPrint" src="">
+        </div>
+    </div>
+
+    <div class="qr-modal" id="qrModal">
+        <h2 style="font-size: 2rem; font-weight: 900; margin-bottom: 10px; color: #fff;">SCAN TO DOWNLOAD</h2>
+        <p style="color: #aaa; margin-bottom: 20px; text-align: center; font-size: 0.9rem;">Scan with your phone camera to download directly.</p>
+        <div class="qr-box" id="qrCodeContainer">
+            <div id="qrLoadingText" style="color: #000; font-weight: 800; font-size: 1.2rem; text-align: center;">Uploading...<br>Please wait ⏳</div>
+        </div>
+        <button class="btn-pill" style="margin-top: 20px; background: #333; border-color: #111; color: #fff;" onclick="document.getElementById('qrModal').style.display='none'">Close</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        // ==========================================
+        // FIREBASE INITIALIZATION
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyDWwUzJUqYyoIpKdf1MH3mRmoTX9JKlJuE",
+            authDomain: "qrcode-2e20e.firebaseapp.com",
+            projectId: "qrcode-2e20e",
+            databaseURL: "https://qrcode-2e20e-default-rtdb.firebaseio.com",
+            storageBucket: "qrcode-2e20e.firebasestorage.app",
+            messagingSenderId: "931181134675",
+            appId: "1:931181134675:web:9657787b6ab0b1811857a6",
+            measurementId: "G-530QKPRLPN"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const storage = firebase.storage();
+        const db = firebase.database(); 
+
+        // ==========================================
+        // SYSTEM VARIABLES
+        // ==========================================
+        const video = document.getElementById('video');
+        const dccLive = document.getElementById('dccLive'); 
+        const frameOverlay = document.getElementById('frameOverlay');
+        const frameImage = document.getElementById('frameImage');
+        const frameControls = document.getElementById('frameControls');
+        const frameSizeSlider = document.getElementById('frameSizeSlider');
+        const captureBtn = document.getElementById('captureBtn');
+        const fsCaptureBtn = document.getElementById('fsCaptureBtn');
+        const countdownEl = document.getElementById('countdown');
+        const flashEffect = document.getElementById('flashEffect');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const previewImage = document.getElementById('previewImage');
+        const frameGallery = document.getElementById('frameGallery');
+        const realtimeClock = document.getElementById('realtimeClock');
+        const randomCompliment = document.getElementById('randomCompliment');
+        const camWidthInput = document.getElementById('camWidth');
+        const camHeightInput = document.getElementById('camHeight');
+        const cameraWrapper = document.getElementById('cameraWrapper');
+        const fsBackdrop = document.getElementById('fsBackdrop'); 
+        
+        let customRatioWidth = 3;
+        let customRatioHeight = 4;
+        let uploadedFrameData = null; 
+        
+        let isNikonConnected = false;
+        let isDigiCamMode = false;
+        let lastUsedDeviceId = null; 
+        
+        let mobileFacingMode = 'environment';
+        let currentStream = null;
+        let finalDataURL = null;
+        let savedFramesHistory = JSON.parse(localStorage.getItem('yukiFramesHistory')) || [];
+
+        let frameLeft = 0, frameTop = 0, frameWidth = 100, frameHeight = 100;
+        let isDragging = false;
+        let dragStartX, dragStartY, initialLeft, initialTop;
+
+        let isMirrored = true;
+        let nikonFlashEnabled = true; // DEFAULT STATE: FLASH ON
+
+        // -----------------------------------------
+        // REMOTE CONTROL LISTENER
+        // -----------------------------------------
+        db.ref('booth_command').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if(!data) return;
+
+            db.ref('booth_ack').set({ time: data.time, status: 'received' }).catch(e => console.error(e));
+
+            // 5-second window para maiwasan ang "ghost clicks"
+            if (Date.now() - data.time < 5000) {
+                const action = data.action;
+                
+                const scrSetup = document.getElementById('setupScreen').classList.contains('active');
+                const scrBooth = document.getElementById('boothScreen').classList.contains('active');
+                const scrPreview = document.getElementById('previewScreen').classList.contains('active');
+                const scrResult = document.getElementById('resultScreen').classList.contains('active');
+
+                if (action === "CAPTURE" && scrBooth && !captureBtn.disabled) {
+                    triggerCaptureSequence();
+                } else if (action === "RETAKE" && scrPreview) {
+                    retakePhoto();
+                } else if (action === "LOOKS_GOOD" && scrPreview) {
+                    showScreen('resultScreen');
+                } else if (action === "TAKE_ANOTHER" && scrResult) {
+                    takeAnotherPhoto();
+                } else if (action === "NEW_SESSION") {
+                    startNewSession();
+                } else if (action === "PRINT_4X6" && scrResult) {
+                    printPhoto('4x6');
+                } else if (action === "PRINT_5X7" && scrResult) {
+                    printPhoto('5x7');
+                } else if (action === "DOWNLOAD_JPG" && scrResult) {
+                    downloadJPG();
+                } else if (action === "EXPORT_PDF" && scrResult) {
+                    exportPDF();
+                } else if (action === "SHOW_QR" && scrResult) {
+                    generateQR();
+                }
+            }
+        });
+
+        // -----------------------------------------
+        // FULLSCREEN LOGIC
+        // -----------------------------------------
+        function goFullScreen() {
+            cameraWrapper.classList.add('css-fullscreen');
+            fsBackdrop.classList.add('active');
+            try {
+                if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
+            } catch (e) {}
+        }
+
+        function exitFullScreen() {
+            cameraWrapper.classList.remove('css-fullscreen');
+            fsBackdrop.classList.remove('active');
+            try {
+                if (document.exitFullscreen) { document.exitFullscreen(); }
+            } catch (e) {}
+        }
+
+        // -----------------------------------------
+        // ADMIN PANEL & LIVE RATIO SYNC
+        // -----------------------------------------
+        function toggleAdmin() {
+            const panel = document.getElementById('adminPanel');
+            const overlay = document.getElementById('adminOverlay');
+            if(panel.style.display === 'flex') {
+                panel.style.display = 'none';
+                overlay.style.display = 'none';
+            } else {
+                panel.style.display = 'flex';
+                overlay.style.display = 'block';
+            }
+        }
+
+        function updateCameraRatioLive() {
+            let cw = parseFloat(camWidthInput.value) || 1;
+            let ch = parseFloat(camHeightInput.value) || 1;
+            customRatioWidth = cw;
+            customRatioHeight = ch;
+            document.documentElement.style.setProperty('--cam-ratio', `${cw} / ${ch}`);
+        }
+        updateCameraRatioLive();
+
+        // -----------------------------------------
+        // PARTICLES & CLOCK
+        // -----------------------------------------
+        const particlesContainer = document.getElementById('particlesContainer');
+        for(let i=0; i<20; i++) {
+            let p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = Math.random() * 100 + 'vw';
+            p.style.width = Math.random() * 20 + 5 + 'px';
+            p.style.height = p.style.width;
+            p.style.animationDuration = Math.random() * 5 + 5 + 's';
+            p.style.animationDelay = Math.random() * 5 + 's';
+            particlesContainer.appendChild(p);
+        }
+
+        setInterval(() => {
+            const now = new Date();
+            realtimeClock.innerText = now.toLocaleString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).toUpperCase();
+        }, 1000);
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function initCameraAndProceed() {
+            renderGallery();
+            showScreen('setupScreen');
+        }
+
+        function startNewSession() {
+            finalDataURL = null;
+            previewImage.src = ""; 
+            uploadedFrameData = null; 
+            
+            document.getElementById('proceedBtn').style.display = 'none';
+            randomCompliment.style.display = 'none'; 
+            document.getElementById('cameraStatus').innerText = "INITIALIZING...";
+            
+            captureBtn.disabled = true;
+            fsCaptureBtn.disabled = true;
+            
+            renderGallery(); 
+            showScreen('setupScreen'); 
+        }
+
+        function takeAnotherPhoto() {
+            finalDataURL = null;
+            previewImage.src = "";
+            randomCompliment.style.display = 'none';
+            showScreen('boothScreen');
+            if (isDigiCamMode) {
+                document.getElementById('dccLive').src = "http://127.0.0.1:5514/live?" + new Date().getTime();
+            }
+        }
+
+        // -----------------------------------------
+        // GALLERY & LOCAL FILES
+        // -----------------------------------------
+        function renderGallery() {
+            frameGallery.innerHTML = '';
+            
+            const noBorderCard = document.createElement('div');
+            noBorderCard.className = `gallery-card ${uploadedFrameData === null ? 'selected' : ''}`;
+            noBorderCard.onclick = () => selectBorder(null);
+            noBorderCard.innerHTML = `
+                <div class="icon" style="color: #ff4d4d; font-size:2.5rem; margin-bottom:10px;">🚫</div>
+                <div style="font-size:0.85rem; font-weight:800;">No Frame</div>
+            `;
+            frameGallery.appendChild(noBorderCard);
+
+            savedFramesHistory.forEach((frameBase64, index) => {
+                const card = document.createElement('div');
+                card.className = `gallery-card ${uploadedFrameData === frameBase64 ? 'selected' : ''}`;
+                card.onclick = () => selectBorder(frameBase64);
+                
+                const preview = document.createElement('div');
+                preview.className = 'frame-preview';
+                preview.style.backgroundImage = `url('${frameBase64}')`;
+                card.appendChild(preview);
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'delete-btn';
+                delBtn.innerHTML = '✖';
+                delBtn.onclick = (e) => { e.stopPropagation(); deleteFrame(index); };
+                card.appendChild(delBtn);
+                frameGallery.appendChild(card);
+            });
+
+            const uploadCard = document.createElement('label');
+            uploadCard.className = 'gallery-card dashed';
+            uploadCard.innerHTML = `
+                <div class="icon" style="color: #a64dff; font-size:3rem; margin-bottom:5px;">➕</div>
+                <div style="font-size:0.85rem; font-weight:800;">Add PNG</div>
+                <input type="file" accept="image/png">
+            `;
+            uploadCard.querySelector('input').addEventListener('change', handleNewUpload);
+            frameGallery.appendChild(uploadCard);
+        }
+
+        function selectBorder(dataStr) {
+            uploadedFrameData = dataStr;
+            renderGallery(); 
+            document.getElementById('proceedBtn').style.display = 'inline-flex';
+            
+            if(dataStr) {
+                frameImage.src = dataStr;
+                frameImage.style.display = 'block';
+                frameControls.style.display = 'flex';
+                resetFrame(); 
+            } else {
+                frameImage.style.display = 'none';
+                frameControls.style.display = 'none';
+            }
+        }
+
+        function handleNewUpload(e) {
+            const file = e.target.files[0];
+            if (file && file.type === 'image/png') {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const base64 = event.target.result;
+                    if (savedFramesHistory.length >= 5) savedFramesHistory.shift(); 
+                    savedFramesHistory.push(base64);
+                    try { localStorage.setItem('yukiFramesHistory', JSON.stringify(savedFramesHistory)); } catch (e) { alert("Storage full! Delete old frames."); savedFramesHistory.pop(); return; }
+                    selectBorder(base64);
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function deleteFrame(index) {
+            if(confirm("Delete this frame?")) {
+                if (uploadedFrameData === savedFramesHistory[index]) selectBorder(null);
+                savedFramesHistory.splice(index, 1);
+                localStorage.setItem('yukiFramesHistory', JSON.stringify(savedFramesHistory));
+                renderGallery();
+            }
+        }
+
+        // -----------------------------------------
+        // INTERACTIVE FRAME LOGIC
+        // -----------------------------------------
+        function updateFrameDOM() {
+            frameImage.style.left = frameLeft + '%';
+            frameImage.style.top = frameTop + '%';
+            frameImage.style.width = frameWidth + '%';
+            frameImage.style.height = frameHeight + '%';
+        }
+
+        function resetFrame() {
+            frameLeft = 0; frameTop = 0; frameWidth = 100; frameHeight = 100;
+            frameSizeSlider.value = 100;
+            updateFrameDOM();
+        }
+
+        frameSizeSlider.addEventListener('input', function() {
+            let scaleRatio = parseInt(this.value) / 100;
+            let newW = 100 * scaleRatio;
+            let newH = 100 * scaleRatio;
+            let diffW = newW - frameWidth;
+            let diffH = newH - frameHeight;
+            frameLeft -= diffW / 2;
+            frameTop -= diffH / 2;
+            frameWidth = newW;
+            frameHeight = newH;
+            updateFrameDOM();
+        });
+
+        function dragStart(e) {
+            if (!uploadedFrameData) return;
+            isDragging = true;
+            let clientX, clientY;
+            if (e.type.includes('mouse')) {
+                clientX = e.clientX; clientY = e.clientY;
+            } else {
+                clientX = e.touches[0].clientX; clientY = e.touches[0].clientY;
+            }
+            dragStartX = clientX; dragStartY = clientY;
+            initialLeft = frameLeft; initialTop = frameTop;
+            e.preventDefault(); 
+        }
+
+        function dragMove(e) {
+            if (!isDragging) return;
+            let clientX, clientY;
+            if (e.type.includes('mouse')) {
+                clientX = e.clientX; clientY = e.clientY;
+            } else {
+                clientX = e.touches[0].clientX; clientY = e.touches[0].clientY;
+            }
+            let dx = clientX - dragStartX;
+            let dy = clientY - dragStartY;
+            let cw = document.getElementById('cameraWrapper').clientWidth;
+            let ch = document.getElementById('cameraWrapper').clientHeight;
+            frameLeft = initialLeft + (dx / cw) * 100;
+            frameTop = initialTop + (dy / ch) * 100;
+            updateFrameDOM();
+        }
+
+        function dragEnd() { isDragging = false; }
+        frameImage.addEventListener('mousedown', dragStart);
+        frameImage.addEventListener('touchstart', dragStart, {passive: false});
+        document.addEventListener('mousemove', dragMove);
+        document.addEventListener('touchmove', dragMove, {passive: false});
+        document.addEventListener('mouseup', dragEnd);
+        document.addEventListener('touchend', dragEnd);
+
+        // -----------------------------------------
+        // TOGGLE MIRROR & CAMERA SETUP
+        // -----------------------------------------
+        function toggleMirror() {
+            isMirrored = !isMirrored;
+            const flipVal = isMirrored ? 'scaleX(-1)' : 'scaleX(1)';
+            
+            video.style.transform = flipVal;
+            document.getElementById('dccLive').style.transform = flipVal;
+        }
+
+        function toggleNikonFlash() {
+            nikonFlashEnabled = !nikonFlashEnabled;
+            const btn = document.getElementById('toggleNikonFlashBtn');
+            if (nikonFlashEnabled) {
+                btn.innerHTML = '⚡ D7500 Flash: ON';
+                btn.style.borderColor = '#f39c12';
+                btn.style.color = 'var(--text-main)';
+            } else {
+                btn.innerHTML = '🚫 D7500 Flash: OFF';
+                btn.style.borderColor = '#555';
+                btn.style.color = '#888';
+            }
+        }
+
+        function checkFlashButtonVisibility() {
+            const camSource = document.getElementById('adminCameraSource').value;
+            if (camSource === 'nikon') {
+                document.getElementById('toggleNikonFlashBtn').style.display = 'block';
+                document.getElementById('flipCamBtn').style.display = 'none';
+            } else {
+                document.getElementById('toggleNikonFlashBtn').style.display = 'none';
+                document.getElementById('flipCamBtn').style.display = 'block';
+            }
+        }
+
+        function triggerReadyScreen() {
+            showScreen('readyScreen');
+            setTimeout(goToBooth, 1800); 
+        }
+
+        async function goToBooth() {
+            showScreen('boothScreen');
+            captureBtn.disabled = true; 
+            fsCaptureBtn.disabled = true;
+            document.getElementById('cameraStatus').innerText = "INITIALIZING...";
+            await startCameraStream();
+        }
+
+        async function verifyRealCameraFeed(vidElement) {
+            return new Promise((resolve) => {
+                const checkCanvas = document.createElement('canvas');
+                checkCanvas.width = 64; checkCanvas.height = 64;
+                const ctxx = checkCanvas.getContext('2d', { willReadFrequently: true });
+                ctxx.drawImage(vidElement, 0, 0, 64, 64);
+                const frame1 = ctxx.getImageData(0, 0, 64, 64).data;
+
+                setTimeout(() => {
+                    ctxx.drawImage(vidElement, 0, 0, 64, 64);
+                    const frame2 = ctxx.getImageData(0, 0, 64, 64).data;
+                    let isIdentical = true;
+                    for (let i = 0; i < frame1.length; i += 4) {
+                        if (frame1[i] !== frame2[i] || frame1[i+1] !== frame2[i+1] || frame1[i+2] !== frame2[i+2]) {
+                            isIdentical = false; break;
+                        }
+                    }
+                    resolve(!isIdentical);
+                }, 600);
+            });
+        }
+
+        video.onloadedmetadata = async () => {
+            if(!isDigiCamMode) {
+                document.getElementById('cameraStatus').innerText = "VERIFYING LENS...";
+                document.getElementById('cameraStatus').style.color = "yellow";
+                
+                setTimeout(async () => {
+                    const isReal = await verifyRealCameraFeed(video);
+                    if (isReal) {
+                        document.getElementById('cameraStatus').innerText = isNikonConnected ? "PRO MODE // NIKON D7500" : `MOBILE // ${mobileFacingMode.toUpperCase()}`;
+                        document.getElementById('cameraStatus').style.color = "var(--primary-color)";
+                        captureBtn.disabled = false;
+                        fsCaptureBtn.disabled = false;
+                    } else {
+                        document.getElementById('cameraStatus').innerText = "ERROR: LENS OFF / NIKON BLOCKED!";
+                        document.getElementById('cameraStatus').style.color = "red";
+                    }
+                }, 500);
+            }
+        };
+
+        async function startCameraStream() {
+            const camSource = document.getElementById('adminCameraSource').value;
+            checkFlashButtonVisibility();
+            
+            if (!currentStream) { 
+                if(camSource === 'digicam') {
+                    isDigiCamMode = true;
+                    isNikonConnected = true; 
+                    video.style.display = 'none';
+                    document.getElementById('dccLive').style.display = 'block';
+                    document.getElementById('cameraStatus').innerText = "CONNECTING TO DIGICAM...";
+                    document.getElementById('cameraStatus').style.color = "var(--primary-color)";
+                    
+                    document.getElementById('dccLive').onload = () => {
+                        document.getElementById('cameraStatus').innerText = "PRO MODE // DIGICAM 5514";
+                        document.getElementById('cameraStatus').style.color = "var(--primary-color)";
+                        captureBtn.disabled = false;
+                        fsCaptureBtn.disabled = false;
+                    };
+
+                    document.getElementById('dccLive').onerror = () => {
+                        document.getElementById('cameraStatus').innerText = "DIGICAM ERROR! SERVER OFF?";
+                        document.getElementById('cameraStatus').style.color = "red";
+                    };
+
+                    document.getElementById('dccLive').src = "http://127.0.0.1:5514/live?" + new Date().getTime();
+                    
+                    const flipVal = isMirrored ? 'scaleX(-1)' : 'scaleX(1)';
+                    document.getElementById('dccLive').style.transform = flipVal;
+                    return;
+                }
+
+                isDigiCamMode = false;
+                video.style.display = 'block';
+                document.getElementById('dccLive').style.display = 'none';
+
+                try {
+                    const streamConfig = await navigator.mediaDevices.getUserMedia({ video: true });
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    let selectedDeviceId = null;
+                    isNikonConnected = false;
+
+                    const videoDevices = devices.filter(d => d.kind === 'videoinput');
+
+                    if (lastUsedDeviceId && videoDevices.some(d => d.deviceId === lastUsedDeviceId)) {
+                        selectedDeviceId = lastUsedDeviceId;
+                        isNikonConnected = true; 
+                    } else {
+                        for (let device of videoDevices) {
+                            const label = device.label.toLowerCase();
+                            if (label.includes('usb') || label.includes('nikon') || label.includes('capture')) {
+                                selectedDeviceId = device.deviceId;
+                                isNikonConnected = true;
+                                lastUsedDeviceId = device.deviceId; 
+                                break;
+                            }
+                        }
+                    }
+
+                    let constraints = {};
+                    if (isNikonConnected && selectedDeviceId) {
+                        constraints = { video: { deviceId: { exact: selectedDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
+                    } else {
+                        constraints = { video: { facingMode: mobileFacingMode, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
+                    }
+                    
+                    document.getElementById('cameraStatus').style.color = "var(--primary-color)";
+                    currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+                    video.srcObject = currentStream;
+
+                    const flipVal = isMirrored ? 'scaleX(-1)' : 'scaleX(1)';
+                    video.style.transform = flipVal;
+                    
+                } catch (err) { 
+                    alert("Camera access required or no camera found."); 
+                    document.getElementById('cameraStatus').innerText = "CAMERA BLOCKED / NOT FOUND!";
+                    document.getElementById('cameraStatus').style.color = "red";
+                }
+            } else {
+                captureBtn.disabled = false;
+                fsCaptureBtn.disabled = false;
+                document.getElementById('cameraStatus').innerText = "READY TO SHOOT";
+            }
+        }
+
+        function flipCamera() {
+            captureBtn.disabled = true;
+            fsCaptureBtn.disabled = true;
+            document.getElementById('cameraStatus').innerText = "FLIPPING...";
+            mobileFacingMode = mobileFacingMode === 'user' ? 'environment' : 'user';
+            
+            if (currentStream) { currentStream.getTracks().forEach(track => track.stop()); currentStream = null; }
+            startCameraStream();
+        }
+
+        function retakePhoto() {
+            finalDataURL = null;
+            previewImage.src = "";
+            randomCompliment.style.display = 'none';
+            showScreen('boothScreen');
+            
+            captureBtn.disabled = false;
+            fsCaptureBtn.disabled = false;
+            document.getElementById('cameraStatus').innerText = "READY TO SHOOT";
+
+            if (isDigiCamMode) {
+                document.getElementById('dccLive').src = "http://127.0.0.1:5514/live?" + new Date().getTime();
+            }
+        }
+
+        // -----------------------------------------
+        // STRICT CAPTURE LOGIC (FIXED FOR NIKON & CAPTURE CARD)
+        // -----------------------------------------
+        async function triggerCaptureSequence() {
+            captureBtn.disabled = true;
+            fsCaptureBtn.disabled = true;
+            
+            let timeLeft = 4; // 4 SECONDS DELAY
+            countdownEl.style.display = 'block';
+            countdownEl.innerText = timeLeft;
+
+            let photoPromise = null; 
+
+            const timerInterval = setInterval(async () => {
+                timeLeft--;
+
+                if (timeLeft > 0) {
+                    countdownEl.innerText = timeLeft;
+
+                    // PRE-TRIGGER: Kapag "1" na lang ang timer, utusan na ang camera (DSLR ONLY)
+                    if (timeLeft === 1) {
+                        if (document.getElementById('adminCameraSource').value === 'nikon') {
+                            document.getElementById('cameraStatus').innerText = "📸 PREPARING LENS...";
+                            
+                            const controller = new AbortController();
+                            const timeoutId = setTimeout(() => controller.abort(), 20000); 
+
+                            // Ipapasok na natin ang "flash" choice sa JSON body para mabasa ng Node Server
+                            photoPromise = fetch('http://localhost:3000/trigger-shutter', { 
+                                method: 'POST', 
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({ flash: nikonFlashEnabled ? 'on' : 'off' }),
+                                signal: controller.signal 
+                            })
+                            .then(res => {
+                                clearTimeout(timeoutId);
+                                if (!res.ok) throw new Error("Server error");
+                                return res.json().catch(() => ({}));
+                            })
+                            .catch(err => {
+                                clearTimeout(timeoutId);
+                                throw err;
+                            });
+                        } else if (isDigiCamMode) {
+                            fetch('http://127.0.0.1:5514/?slc=capture', { mode: 'no-cors' }).catch(e=>e);
+                        }
+                    }
+                } else {
+                    // PAGDATING SA ZERO (0)
+                    clearInterval(timerInterval);
+                    countdownEl.style.display = 'none';
+
+                    // SMART FLASH: Magpa-flash lang ng puti sa screen kapag HINDI Nikon ang gamit
+                    if (document.getElementById('adminCameraSource').value !== 'nikon') {
+                        flashEffect.classList.remove('active');
+                        void flashEffect.offsetWidth; 
+                        flashEffect.classList.add('active');
+                    }
+
+                    document.getElementById('cameraStatus').innerText = "📸 DOWNLOADING PHOTO...";
+
+                    if (document.getElementById('adminCameraSource').value === 'nikon') {
+                        try {
+                            const data = await photoPromise; 
+                            
+                            if (data && data.photoUrl) {
+                                await drawHighResImageToCanvas(data.photoUrl);
+                                finishPreviewProcessing();
+                            } else {
+                                // Fallback/Snapshot Mode
+                                console.log("Shutter triggered successfully! Snapping screen view fallback...");
+                                await captureFrameToCanvas();
+                                finishPreviewProcessing();
+                            }
+                        } catch (error) {
+                            console.error("Nikon Capture Error:", error);
+                            alert("⚠️ Error sa DSLR: Walang na-capture. Paki-check kung naka-on ang camera, nakakabit ang USB, at naka-run ang Node server.");
+                            
+                            captureBtn.disabled = false;
+                            fsCaptureBtn.disabled = false;
+                            document.getElementById('cameraStatus').innerText = "READY TO SHOOT";
+                        }
+                    } else if (isDigiCamMode) {
+                        setTimeout(async () => {
+                            await captureFrameToCanvas();
+                            finishPreviewProcessing();
+                        }, 1000);
+                    } else {
+                        await captureFrameToCanvas();
+                        finishPreviewProcessing();
+                    }
+                }
+            }, 1000);
+        }
+
+        captureBtn.addEventListener('click', triggerCaptureSequence);
+        fsCaptureBtn.addEventListener('click', triggerCaptureSequence);
+
+        async function drawHighResImageToCanvas(photoUrl) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.crossOrigin = "Anonymous"; 
+                img.src = photoUrl + '?t=' + new Date().getTime(); 
+
+                img.onload = () => {
+                    const container = document.getElementById('cameraWrapper');
+                    const targetRatio = container.clientWidth / container.clientHeight;
+
+                    let drawWidth = img.width;
+                    let drawHeight = img.width / targetRatio;
+                    let startX = 0;
+                    let startY = 0;
+
+                    if (drawHeight > img.height) {
+                        drawHeight = img.height;
+                        drawWidth = img.height * targetRatio;
+                        startX = (img.width - drawWidth) / 2;
+                    } else {
+                        startY = (img.height - drawHeight) / 2;
+                    }
+
+                    canvas.width = Math.max(1, Math.round(drawWidth));
+                    canvas.height = Math.max(1, Math.round(drawHeight));
+                    
+                    if (isMirrored) {
+                        ctx.translate(canvas.width, 0);
+                        ctx.scale(-1, 1);
+                    }
+                    
+                    ctx.drawImage(img, startX, startY, drawWidth, drawHeight, 0, 0, canvas.width, canvas.height);
+                    
+                    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+                    if (uploadedFrameData) {
+                        const overlayImg = new Image();
+                        overlayImg.onload = () => {
+                            let fw = canvas.width * (frameWidth / 100);
+                            let fh = canvas.height * (frameHeight / 100);
+                            let fx = canvas.width * (frameLeft / 100);
+                            let fy = canvas.height * (frameTop / 100);
+                            ctx.drawImage(overlayImg, fx, fy, fw, fh);
+                            URL.revokeObjectURL(img.src); 
+                            resolve();
+                        };
+                        overlayImg.onerror = resolve; 
+                        overlayImg.src = uploadedFrameData;
+                    } else {
+                        URL.revokeObjectURL(img.src); 
+                        resolve();
+                    }
+                };
+                img.onerror = () => reject("Failed to load high-res photo");
+            });
+        }
+
+        async function captureFrameToCanvas() {
+            return new Promise((resolve) => {
+                const activeSource = isDigiCamMode ? document.getElementById('dccLive') : video;
+                const vidW = activeSource.videoWidth || activeSource.naturalWidth || 1080;
+                const vidH = activeSource.videoHeight || activeSource.naturalHeight || 1440;
+                
+                const container = document.getElementById('cameraWrapper');
+                const targetRatio = container.clientWidth / container.clientHeight; 
+                
+                let drawWidth = vidW;
+                let drawHeight = vidW / targetRatio;
+                let startX = 0;
+                let startY = 0;
+
+                if (drawHeight > vidH) {
+                    drawHeight = vidH;
+                    drawWidth = vidH * targetRatio;
+                    startX = (vidW - drawWidth) / 2;
+                } else {
+                    startY = (vidH - drawHeight) / 2;
+                }
+
+                canvas.width = Math.max(1, Math.round(drawWidth));
+                canvas.height = Math.max(1, Math.round(drawHeight));
+
+                if (isMirrored) {
+                    ctx.translate(canvas.width, 0);
+                    ctx.scale(-1, 1);
+                }
+                
+                ctx.drawImage(activeSource, startX, startY, drawWidth, drawHeight, 0, 0, canvas.width, canvas.height);
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+                if (uploadedFrameData) {
+                    const img = new Image();
+                    img.onload = () => {
+                        let fw = canvas.width * (frameWidth / 100);
+                        let fh = canvas.height * (frameHeight / 100);
+                        let fx = canvas.width * (frameLeft / 100);
+                        let fy = canvas.height * (frameTop / 100);
+                        ctx.drawImage(img, fx, fy, fw, fh);
+                        resolve();
+                    };
+                    img.onerror = resolve; 
+                    img.src = uploadedFrameData;
+                } else {
+                    resolve();
+                }
+            });
+        }
+
+        function finishPreviewProcessing() {
+            try {
+                finalDataURL = canvas.toDataURL('image/jpeg', 0.95);
+                previewImage.src = finalDataURL;
+            } catch (e) {
+                console.error("Canvas export failed", e);
+                alert("Failed to process image.");
+            }
+            
+            const compliments = [
+                "Looks Great! ✨", "Perfect! 💖", "So Cute! 🥰", 
+                "Stunning! 🌟", "Beautiful! 📸", "Amazing! 🎉", 
+                "Nailed it! 🔥", "Gorgeous! 💫"
+            ];
+            randomCompliment.innerText = compliments[Math.floor(Math.random() * compliments.length)];
+            randomCompliment.style.display = 'inline-block';
+            
+            exitFullScreen();
+            showScreen('previewScreen');
+            captureBtn.disabled = false;
+            fsCaptureBtn.disabled = false;
+            
+            document.getElementById('cameraStatus').innerText = "READY TO SHOOT";
+        }
+
+        // ==========================================
+        // EXPORT OPTIONS & FIREBASE QR UPLOAD
+        // ==========================================
+        function getFileName() {
+            const dateStr = new Date().toISOString().split('T')[0];
+            return `PrimeBooth_${dateStr}_${new Date().getTime()}`;
+        }
+
+        function downloadJPG() {
+            if(!finalDataURL) return;
+            const link = document.createElement('a');
+            link.download = getFileName() + ".jpg";
+            link.href = finalDataURL;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportPDF() {
+            if(!finalDataURL) return;
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const imgProps = pdf.getImageProperties(finalDataURL);
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+            
+            pdf.addImage(finalDataURL, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+            pdf.save(getFileName() + ".pdf");
+        }
+
+        async function generateQR() {
+            if(!finalDataURL) return;
+            
+            const qrContainer = document.getElementById('qrCodeContainer');
+            const modal = document.getElementById('qrModal');
+            
+            qrContainer.innerHTML = `<div id="qrLoadingText" style="color: #000; font-weight: 800; font-size: 1.2rem; text-align: center;">Uploading to Cloud...<br>Please wait ⏳</div>`;
+            modal.style.display = 'flex';
+
+            try {
+                const imageId = 'prime_photo_' + new Date().getTime() + '.jpg';
+                const storageRef = storage.ref('gallery/' + imageId);
+                
+                await storageRef.putString(finalDataURL, 'data_url');
+                const downloadURL = await storageRef.getDownloadURL();
+
+                qrContainer.innerHTML = ""; 
+                new QRCode(qrContainer, {
+                    text: downloadURL,
+                    width: 250,
+                    height: 250,
+                    colorDark : "#000000",
+                    colorLight : "#ffffff",
+                    correctLevel : QRCode.CorrectLevel.L
+                });
+
+            } catch (error) {
+                console.error("Firebase Upload Error:", error);
+                qrContainer.innerHTML = `<div style="color: red; font-weight: bold; text-align: center;">Upload Failed.<br>Check your Firebase Storage Rules.</div>`;
+            }
+        }
+
+        // ==========================================
+        // AUTO PRINT FUNCTION (EXACT FIT, NO MARGINS)
+        // ==========================================
+        function printPhoto(size) {
+            if (!finalDataURL) return;
+
+            const printImg = document.getElementById('imageToPrint');
+            printImg.src = finalDataURL;
+
+            const style = document.createElement('style');
+            style.id = 'print-size-style';
+            
+            if (size === '4x6') {
+                style.innerHTML = `@media print { @page { size: 4in 6in; margin: 0 !important; } }`;
+            } else if (size === '5x7') {
+                style.innerHTML = `@media print { @page { size: 5in 7in; margin: 0 !important; } }`;
+            }
+            
+            document.head.appendChild(style);
+            document.getElementById('printArea').style.display = 'block';
+
+            setTimeout(() => {
+                window.print();
+                
+                document.getElementById('printArea').style.display = 'none';
+                const oldStyle = document.getElementById('print-size-style');
+                if (oldStyle) oldStyle.remove();
+            }, 500);
+        }
+    </script>
+</body>
+</html>
